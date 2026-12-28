@@ -6,3 +6,4 @@ export const debDownload = `${releases}/download/v${appVersion}/Sloperator-amd64
 export const repoUrl = "https://github.com/SlopDotCash/sloperator";
 export const slopCashUrl = "https://slop.cash/go/sloperator";
 export const listRepositoryUrl = "https://slop.cash/go/sloperator/projects/new";
+export const vibestackUrl = "https://slop.cash/go/sloperator/vibestack";

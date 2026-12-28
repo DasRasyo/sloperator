@@ -264,6 +264,11 @@ export effect function maintainable(handle: string) {
     .map((repo): Repository => ({ id: repo.full_name, base: repo.default_branch, isPrivate: repo.private }))
 }
 
+export effect function isPublic(handle: string, repo: string) {
+  try validRepo(repo)
+  return !(try shaped(RepoFound, try github(handle, "GET", `/repos/${repo}`), "repository")).private
+}
+
 export effect function openPulls(handle: string, repo: string) {
   const found = (try paged((page) => effect {
     return try shaped(Schema.Array(PullFound), try github(handle, "GET", paging(`/repos/${repo}/pulls?state=open&sort=created&direction=asc`, page)), "pull requests")

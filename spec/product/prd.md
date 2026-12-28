@@ -410,6 +410,7 @@ where the rules hand a pull request or issue over.
 
 1. On Maintainer the person picks "Follow a repository". Sloperator lists only repositories where the active GitHub account may merge.
 2. The person picks one. It appears as a project: stopped, waiting for CI before it merges, not fixing CI, working on this Mac.
+3. If the repository is public and not on Slop Cash, the project shows one line about [Slopbot](https://slop.cash/go/sloperator/slopbot), which brings contributors. Dismissing it hides it for that repository for good.
 
 **Configure.**
 

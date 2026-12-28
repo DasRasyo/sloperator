@@ -384,6 +384,31 @@ it('Follows a repository, chooses what it starts with, how it cycles and its mod
   await tui.sees("Follow a repository you maintain");
 }, 60_000);
 
+it('Offers Slopbot in an open project, opens its page, and never shows it again once dismissed (spec/app/maintainer/index.md, "Story: Hear how Slopbot can bring contributors")', async () => {
+  const tui = start();
+  await tui.sees("u use an account from gh");
+  await tui.press("u");
+  await tui.sees("ada-at-work");
+  await tui.press(keys.enter);
+  await tui.sees(/ada-lovelace .*Active/);
+  await tui.press("2", "f");
+  await tui.sees("› ada-lovelace/difference-engine");
+  await tui.press(keys.enter);
+  await tui.sees(/ada-lovelace\/difference-engine Stopped/);
+  const offer = "People help build your project, and you get paid.";
+  expect(tui.frame()).not.toContain(offer);
+  tui.loops();
+  await tui.time("5 seconds");
+  await tui.sees(offer);
+  await tui.focusOn(offer);
+  await tui.press("o");
+  await vi.waitFor(() => { expect(tui.sim.host.opened).toContain("https://slop.cash/go/sloperator/slopbot"); });
+  await tui.press("x");
+  await tui.missing(offer);
+  await tui.time("2 minutes");
+  expect(tui.frame()).not.toContain(offer);
+}, 60_000);
+
 const contributing = async () => {
   const tui = start((sim) => {
     sim.vendors.spends.Claude.session = 0;

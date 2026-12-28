@@ -1,4 +1,4 @@
-// spec/app/maintainer/index.md, "Story: Follow a repository I maintain"; spec/app/maintainer/index.md, "Story: See that it is running"; spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/ci.md, "Story: Keep CI green on the branches I chose"; spec/app/maintainer/issue.md, "Story: Watch issues and fix real bugs automatically"
+// spec/app/maintainer/index.md, "Story: Follow a repository I maintain"; spec/app/maintainer/index.md, "Story: See that it is running"; spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/ci.md, "Story: Keep CI green on the branches I chose"; spec/app/maintainer/issue.md, "Story: Watch issues and fix real bugs automatically"; spec/app/maintainer/index.md, "Story: Hear how Slopbot can bring contributors"
 import { Button, Checkbox, Dialog, DialogContent, DialogTitle, EmptyState, Input, Label, Select, Spinner, Textarea, cn } from "@repo/ui";
 import { Bug, ChevronDown, ChevronRight, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquareWarning, RotateCw, SlidersHorizontal, Terminal, X } from "lucide-react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
@@ -999,6 +999,27 @@ function ProjectActivity({
   );
 }
 
+function SlopbotOffer({ id, acting }: { id: string; acting: Acting }) {
+  const offered = useDirectory((directory) => Maintainer.slopbotOffered(directory, id));
+  if (!offered) return null;
+  return (
+    <div
+      role="note"
+      aria-label="Slopbot"
+      data-story='spec/app/maintainer/index.md, "Story: Hear how Slopbot can bring contributors"'
+      data-quint="offersSlopbot"
+      className="flex shrink-0 items-center gap-3 rounded-lg border border-border bg-card px-4 py-2 text-sm"
+    >
+      <p className="min-w-0 flex-1 text-muted-foreground">
+        People help build your project, and you get paid. <Out href={Maintainer.slopbotPage} className="text-primary">Set up Slopbot</Out>
+      </p>
+      <Button variant="ghost" size="sm" disabled={acting.busy} aria-label="Don't show the Slopbot offer again" onClick={() => void acting.act(Maintainer.dismissSlopbot(id))}>
+        <X size={14} aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
 function Detail({ entry, close }: { entry: ProjectEntry; close: () => void }) {
   const { world } = useSloperator();
   const { state, can } = useProject(world.project(entry.id));
@@ -1044,6 +1065,7 @@ function Detail({ entry, close }: { entry: ProjectEntry; close: () => void }) {
         <Button variant="ghost" size="sm" className="shrink-0" onClick={close}>← All</Button>
         <DetailHeaderStatus state={state} entry={entry} boxed={boxed} />
       </div>
+      <SlopbotOffer id={id} acting={acting} />
       <Failed tag={acting.failed} why={acting.why} />
       <ProjectSettings entry={entry} state={state} can={can} boatOffered={boat.state.offered} pullStages={pullStages} canUseGh={canUseGh} onUseGh={switchToGh} acting={acting} />
       <ProjectActivity entry={entry} state={state} boxed={boxed} pullStages={pullStages} acting={acting} canUseGh={canUseGh} onUseGh={switchToGh} />

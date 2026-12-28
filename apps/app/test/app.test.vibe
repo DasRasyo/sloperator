@@ -655,6 +655,69 @@ it.effect('A followed project reviews a pull request, fixes it once, approves it
   }
 })
 
+it.effect('Slopbot is offered on a public repository slop.cash does not list, never on a listed, renamed, private or unread one, and a dismissal outlasts a restart and following again (spec/app/maintainer/index.md, "Story: Hear how Slopbot can bring contributors"; spec/app/maintainer/index.md, "Slopbot is offered only on a followed public repository that is not on Slop Cash"; spec/app/maintainer/index.md, "Once dismissed, the offer never comes back for that repository")', () => effect {
+  const storage = try sync(() => memoryStorage())
+  const { sim } = following([], (_, made) => {
+    simRepo(made.repos, { id: "ada-lovelace/secret", isPrivate: true })
+    simRepo(made.repos, { id: "ada-lovelace/notes" })
+  })
+  const broken = () => answered({ projects: [] }, 500)
+  let answer = broken
+  const asked: string[] = []
+  answering(sim, (ask) => {
+    asked.push(`${ask.method} ${ask.url}`)
+    return ask.url === "https://slop.cash/api/v1/projects" ? answer() : undefined
+  })
+  const listing = (repository: { readonly id: string; readonly aliases?: readonly string[] }) => () =>
+    answered({ projects: [{ id: "one", status: "paused", repositories: [repository] }, { id: "notes", status: "active", repositories: [{ id: "Ada-Lovelace/Notes" }] }] })
+  const offeredNow = effect {
+    const directory = try listed()
+    return directory.projects.map((entry) => entry.id).filter((each) => Maintainer.slopbotOffered(directory, each))
+  }
+  const after = effect function (time: Duration.Input) {
+    try TestClock.adjust(time)
+    try Maintainer.offerSlopbot()
+    return try offeredNow
+  }
+  provide fresh(sim, storage) {
+    try GitHub.takeFromThisMac("ada-lovelace")
+    for (const [repo, isPrivate] of [[id, false], ["ada-lovelace/secret", true], ["ada-lovelace/notes", false]] as const) try Maintainer.follow({ id: repo, base: "main", isPrivate })
+    const unread = try after("1 second")
+    answer = listing({ id: "someone/else" })
+    const tooSoon = try after("5 minutes")
+    const offered = try after("5 minutes")
+    const reads = asked.length
+    const quiet = [try after("59 minutes"), asked.length - reads]
+    answer = listing({ id: "old/name", aliases: ["Ada-Lovelace/Engine"] })
+    const joined = try after("1 minute")
+    answer = listing({ id: "someone/else" })
+    const back = try after("1 hour")
+    answer = broken
+    const failed = try after("1 hour")
+    answer = listing({ id: "someone/else" })
+    const again = try after("10 minutes")
+    sim.repos.limited = true
+    const unreadable = try after("1 hour")
+    sim.repos.limited = false
+    const readable = try after("1 hour")
+    try Maintainer.dismissSlopbot(id)
+    const dismissed = [try offeredNow, try after("1 hour")]
+    try Maintainer.unfollow(id)
+    try Maintainer.follow({ id, base: "main", isPrivate: false })
+    const refollowed = try after("1 hour")
+    const world = try World
+    try sync(() => world.directory.flush())
+    try Effect.try(() => assert.deepStrictEqual(
+      [unread, tooSoon, offered, quiet, joined, back, failed, again, unreadable, readable, dismissed, refollowed, asked.filter((each) => !each.startsWith("GET "))],
+      [[], [], [id], [[id], 0], [], [id], [], [id], [], [id], [[], []], [], []],
+    ))
+  }
+  provide fresh(sim, storage) {
+    const restarted = [(try listed()).projects.some((entry) => entry.id === id), try after("2 hours")]
+    try Effect.try(() => assert.deepStrictEqual(restarted, [true, []]))
+  }
+})
+
 it.effect('New commits after an approval, or during a review or a fix, are reviewed again before anything is posted, pushed or merged, even when they arrive while a merge was cut short (spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/pr.md, "Sloperator merges only what it approved, never on failing CI, and waits for CI unless told not to"; spec/app/maintainer/pr.md, "New commits from anyone else void the approval and start the review again")', () => effect {
   const { sim, layer } = following([{ number: 2, title: "Name the columns" }, { number: 9, title: "Pin the merge" }, { number: 16, title: "Count the cards" }, { number: 17, title: "Sort the deck", rounds: ["fix", "approve"] }], (repo, world) => {
     repo.pulls[0]?.pushes.push({ sha: mint(world.repos), at: 50, fate: "pass" })
