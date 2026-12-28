@@ -275,6 +275,7 @@ export effect function pass(flying: Set<string>, turn: number, tray: Tray) {
   fork once(flying, "Containers", limited(Boat.tick()))
   fork once(flying, "Traces", limited(Traces.automatic(), 7))
   fork guarded("Maintainer", Maintainer.tick())
+  fork once(flying, "Slopbot offer", limited(Maintainer.offerSlopbot()))
   fork once(flying, "Contributor", Contributor.tick())
   fork once(flying, "Needs you", announced(tray))
 }

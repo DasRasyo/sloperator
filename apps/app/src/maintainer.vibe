@@ -1,8 +1,8 @@
-// spec/app/maintainer/index.md, "Story: Follow a repository I maintain"; spec/app/maintainer/index.md, "Story: See that it is running"; spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/issue.md, "Story: Watch issues and fix real bugs automatically"; spec/app/maintainer/ci.md, "Story: Keep CI green on the branches I chose"
+// spec/app/maintainer/index.md, "Story: Follow a repository I maintain"; spec/app/maintainer/index.md, "Story: See that it is running"; spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/issue.md, "Story: Watch issues and fix real bugs automatically"; spec/app/maintainer/ci.md, "Story: Keep CI green on the branches I chose"; spec/app/maintainer/index.md, "Story: Hear how Slopbot can bring contributors"
 import { placeFor } from "../gen/app__boat.effect.vibe"
 import { Machine as GitHubMachine } from "../gen/app__github.effect.vibe"
 import type { CycleScope, Event as ProjectEvent, GuardedPolicy, HandlingMode, Hold, Project } from "../gen/app__maintainer.effect.vibe"
-import { Machine as ProjectMachine, canBeat, canHoldFor, canRelease, canTake, canWrapUp, maxParallel, minParallel, watches } from "../gen/app__maintainer.effect.vibe"
+import { Machine as ProjectMachine, canBeat, canHoldFor, canRelease, canTake, canWrapUp, maxParallel, minParallel, offersSlopbot, watches } from "../gen/app__maintainer.effect.vibe"
 import type { Event as WatchEvent } from "../gen/app__maintainer__ci.effect.vibe"
 import { Machine as WatchMachine, canBeginFix, canDeferFix, canGoGreen, canGoRed, canNewCommit, canRetry as canRetryCi } from "../gen/app__maintainer__ci.effect.vibe"
 import type { Event as IssueEvent, Issue as IssueState, TriageVerdict, Why as IssueWhy } from "../gen/app__maintainer__issue.effect.vibe"
@@ -17,8 +17,9 @@ import * as GitHub from "./github.vibe"
 import { GitHubRefused, describeGitHubRefusal, isRateLimitRefusal } from "./github.vibe"
 import { Host, HostFailed, reasonOf } from "./host.vibe"
 import * as Repo from "./repo.vibe"
+import * as Slop from "./slop.vibe"
 import { capture } from "./traces.vibe"
-import type { BranchStatus, IssueEntry, ProjectEntry, Provider, PullEntry, World as WorldShape } from "./world.ts"
+import type { BranchStatus, Directory, IssueEntry, ProjectEntry, Provider, PullEntry, World as WorldShape } from "./world.ts"
 
 export error NoSuchProject { id: string }
 export error NoGitHub
@@ -60,6 +61,7 @@ interface PassInfo {
 interface Flight {
   readonly busy: Set<string>
   readonly next: Map<string, number>
+  readonly slopbotNext: Map<string, number>
   readonly passes: Map<string, Fiber.Fiber<void, never>>
   readonly active: Map<string, Map<string, string>>
   readonly prBackoff: Map<string, BackoffEntry>
@@ -86,6 +88,8 @@ interface Turn {
 const flights = new WeakMap<WorldShape, Flight>()
 const pollEvery = 30
 const backoff = 300
+const slopbotEvery = 3600
+const slopbotRetry = 600
 const modelHoldCooldown = 600
 const maxTransientSkips = 5
 const maxExpectedCheckDefers = 6
@@ -159,6 +163,7 @@ function flightOf(world: WorldShape): Flight {
   const made: Flight = {
     busy: new Set(),
     next: new Map(),
+    slopbotNext: new Map(),
     passes: new Map(),
     active: new Map(),
     prBackoff: new Map(),
@@ -186,6 +191,7 @@ const branchKeyOf = (id: string, branch: string) => `${id}:${branch}`
 
 function clearProjectFlight(flight: Flight, id: string) {
   flight.next.delete(id)
+  flight.slopbotNext.delete(id)
   flight.active.delete(id)
   flight.modelHold.delete(id)
   flight.failoverLogged.delete(id)
@@ -2627,6 +2633,39 @@ export effect function tick() {
         try promise(() => world.forget(`ci/${entry.id}/`))
         try wipeWorkdirs(entry.id)
       }
+    })
+  }
+}
+
+export const slopbotPage = "https://slop.cash/go/sloperator/slopbot"
+const slopbotKey = (id: string) => `slopbot/${id.toLowerCase()}`
+const slopbotDismissed = (directory: Directory, id: string) => directory.kept[slopbotKey(id)] === "dismissed"
+export const slopbotOffered = (directory: Directory, id: string) => directory.kept[slopbotKey(id)] === "offered"
+
+export effect function dismissSlopbot(id: string) {
+  try edit((directory) => ({ ...directory, kept: { ...directory.kept, [slopbotKey(id)]: "dismissed" } }))
+}
+
+export effect function offerSlopbot() {
+  const world = try World
+  const { slopbotNext } = flightOf(world)
+  const at = try seconds()
+  const directory = try listed()
+  const due = directory.projects.filter((entry) => !slopbotDismissed(directory, entry.id) && at >= (slopbotNext.get(entry.id) ?? 0))
+  if (due.length === 0) return
+  const found = Slop.listedRepositories() catch () => undefined
+  for (const entry of due) {
+    const isListed = found?.has(entry.id.toLowerCase()) ?? false
+    const isPublic = found === undefined ? undefined : isListed ? true : Repo.isPublic(entry.handle, entry.id) catch () => undefined
+    const read = isPublic !== undefined
+    const now = try projectNow(entry.id)
+    try sync(() => { slopbotNext.set(entry.id, at + (read ? slopbotEvery : slopbotRetry)) })
+    try edit((current) => {
+      if (slopbotDismissed(current, entry.id)) return current
+      const offered = offersSlopbot(now, read, isPublic ?? false, isListed, false)
+      if (offered === slopbotOffered(current, entry.id)) return current
+      const { [slopbotKey(entry.id)]: _before, ...kept } = current.kept
+      return { ...current, kept: offered ? { ...kept, [slopbotKey(entry.id)]: "offered" } : kept }
     })
   }
 }

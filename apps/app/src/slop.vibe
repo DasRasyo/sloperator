@@ -44,7 +44,7 @@ schema Session { token: string; tokenType: "Bearer"; expiresAt: string }
 schema Problem { error?: string; message?: string }
 schema Cleared { project_id: string; project_url: string; repository: string }
 schema Discovery { projects: Cleared[] }
-schema Repository { id: string; integrationBranch?: string }
+schema Repository { id: string; integrationBranch?: string; aliases?: string[] }
 schema CycleCap { cycleId: string; monthlyCapMinor: string }
 schema Reward { kind: string; monthlyCapMinor?: string; monthlyCapDisplay?: string; cycleCaps?: CycleCap[] }
 schema Asset { symbol: string; decimals: number }
@@ -299,6 +299,11 @@ export effect function fundedProjects() {
   const unique = new Map(cleared.projects.map((row) => [`${row.project_id}:${row.repository.toLowerCase()}`, row]))
   const found = try forEach([...unique.values()], (row) => fundedBy(row, listed, funding.projects, month), { concurrency: 4 })
   return found.flat().sort((one, other) => other.pool - one.pool || one.id.localeCompare(other.id))
+}
+
+export effect function listedRepositories() {
+  const { projects } = try read(`${slopSite}/api/v1/projects`, Schema.decodeUnknownOption(Projects))
+  return new Set(projects.flatMap((each) => each.repositories.flatMap((repository) => [repository.id, ...(repository.aliases ?? [])])).map((name) => name.toLowerCase()))
 }
 
 export effect function policyRevision(projectId: string) {

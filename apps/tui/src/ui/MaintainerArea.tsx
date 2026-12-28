@@ -1,4 +1,4 @@
-// spec/app/maintainer/index.md, "Story: Follow a repository I maintain"; spec/app/maintainer/index.md, "Story: See that it is running"; spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/ci.md, "Story: Keep CI green on the branches I chose"; spec/app/maintainer/issue.md, "Story: Watch issues and fix real bugs automatically"; spec/tui/index.md, "An open project shows one tab at a time: pull requests in progress, merged, closed, its issues, or its log"
+// spec/app/maintainer/index.md, "Story: Follow a repository I maintain"; spec/app/maintainer/index.md, "Story: See that it is running"; spec/app/maintainer/pr.md, "Story: Review, fix, finish and merge"; spec/app/maintainer/ci.md, "Story: Keep CI green on the branches I chose"; spec/app/maintainer/issue.md, "Story: Watch issues and fix real bugs automatically"; spec/tui/index.md, "An open project shows one tab at a time: pull requests in progress, merged, closed, its issues, or its log"; spec/app/maintainer/index.md, "Story: Hear how Slopbot can bring contributors"
 import { Exit } from "effect";
 import { Text } from "ink";
 import { useCallback, useState } from "react";
@@ -175,6 +175,7 @@ function Detail({ entry, height, active, place, leave }: { entry: ProjectEntry; 
   const accounts = useDirectory((directory) => directory.accounts);
   const at = useDirectory((directory) => directory.at);
   const log = useDirectory((directory) => directory.logs[entry.id]);
+  const slopbotOffered = useDirectory((directory) => Maintainer.slopbotOffered(directory, entry.id));
   const matching = useDirectory((directory) => directory.boxes.filter((box) => Boat.belongsToProject(box.id, entry.id)));
   const boxEntry = matching.find((box) => box.id === entry.id) ?? matching[0];
   const box = useBox(world.box(boxEntry?.id ?? entry.id)).state;
@@ -236,6 +237,17 @@ function Detail({ entry, height, active, place, leave }: { entry: ProjectEntry; 
     line: <Text><Dot tone={tone} /> <Text bold>{id}</Text> <Said tone={tone}>{label}</Said> <Text color="gray">{projectTold(state, at, entry.doing)}{activeCount > 0 ? ` · ${activeCount}/${state.parallel} active` : ""} · as {entry.handle} · {providerNames[state.provider]} · {spending ?? "no account"} · {placement}</Text></Text>,
     actions: projectActions,
   });
+  if (slopbotOffered) {
+    rows.push({
+      id: "slopbot",
+      wrap: true,
+      line: <Text>  People help build your project, and you get paid. <Text color="cyan">{Maintainer.slopbotPage}</Text></Text>,
+      actions: [
+        { key: "o", label: "set up Slopbot", run: () => { open(Maintainer.slopbotPage); } },
+        { key: "x", label: "don't show again", run: () => void acting.act(Maintainer.dismissSlopbot(id)) },
+      ],
+    });
+  }
   rows.push(...failureRow("project", acting.failed, acting.why));
 
   const settingsOpen = settingsToggled ?? Words.settingsOpenAtFirst(state);

@@ -297,3 +297,35 @@ pure def sometimesLeaveReview(p: Project): bool = p.followed and p.handlingMode 
 pure def sometimesCycleProvider(p: Project): bool = p.followed and p.cycleScope == CycleProvider
 pure def sometimesWatchingIssues(p: Project): bool = p.followed and p.watchIssues
 ```
+
+## Story: Hear how Slopbot can bring contributors
+
+> As a maintainer of a public project, I want to hear once that Slopbot can
+> bring people to help and get me paid, so that I can set it up or never see
+> it again.
+
+### Slopbot is offered only on a followed public repository that is not on Slop Cash
+
+Slopbot on its own is for repositories that are not on Slop Cash, so
+Sloperator reads the projects listed there, under their old and new names,
+and asks GitHub whether the repository is public. It reads both again about
+once an hour, apart from the maintainer's work, which never waits for it. If
+either cannot be read, nothing is offered until both can. Nothing is posted
+to GitHub. The offer is one line in the open project, linking to
+`https://slop.cash/go/sloperator/slopbot`.
+
+```quint
+pure def offersSlopbot(p: Project, read: bool, isPublic: bool, listed: bool, dismissed: bool): bool =
+  p.followed and read and isPublic and not(listed) and not(dismissed)
+pure def lawSlopbotIsOfferedOnlyWhereItCanBeUsed(p: Project, read: bool, isPublic: bool, listed: bool, dismissed: bool): bool =
+  offersSlopbot(p, read, isPublic, listed, dismissed) implies (p.followed and read and isPublic and not(listed))
+```
+
+### Once dismissed, the offer never comes back for that repository
+
+Neither a restart nor following the repository again brings it back.
+
+```quint
+pure def lawADismissedOfferStaysAway(p: Project, read: bool, isPublic: bool, listed: bool): bool =
+  not(offersSlopbot(p, read, isPublic, listed, true))
+```

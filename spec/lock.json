@@ -555,6 +555,19 @@
         "e3b0c44298fc",
         "8d08715e2204",
         "fa091aa41dcf"
+      ],
+      "## Story: Hear how Slopbot can bring contributors": [
+        "268e4b2dbd5e"
+      ],
+      "Story: Hear how Slopbot can bring contributors / Slopbot is offered only on a followed public repository that is not on Slop Cash": [
+        "696a44d035d2",
+        "20156c7c63d4",
+        "fa091aa41dcf"
+      ],
+      "Story: Hear how Slopbot can bring contributors / Once dismissed, the offer never comes back for that repository": [
+        "2f74464dcd23",
+        "44374320598a",
+        "daa766fc7151"
       ]
     },
     "spec/app/maintainer/issue.md": {
