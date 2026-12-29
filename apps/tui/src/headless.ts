@@ -1,6 +1,6 @@
 // spec/tui/index.md, "Run the loops without a screen"
 import { Effect, Layer } from "effect";
-import { AccountSpec, Accounts, Engine, GitHub, Host, Maintainer, type World } from "@repo/app";
+import { AccountSpec, Accounts, Engine, GitHub, Host, type LogLine, Maintainer, type World } from "@repo/app";
 import { headlessReady } from "../gen/tui.ts";
 
 export async function setupNeeded(world: World, demo: boolean): Promise<string> {
@@ -33,6 +33,23 @@ export async function setupNeeded(world: World, demo: boolean): Promise<string> 
 
 type Report = (line: string) => void;
 
+function retainedLines(previous: readonly LogLine[] | undefined, lines: readonly LogLine[]): number {
+  const first = lines[0];
+  if (!previous || !first) return 0;
+  const start = Math.max(0, previous.length - lines.length, previous.indexOf(first));
+  for (let offset = start; offset < previous.length; offset++) {
+    let index = offset;
+    while (index < previous.length) {
+      const old = previous[index];
+      const next = lines[index - offset];
+      if (old !== next && (old.at !== next.at || old.tone !== next.tone || old.text !== next.text)) break;
+      index++;
+    }
+    if (index === previous.length) return previous.length - offset;
+  }
+  return 0;
+}
+
 export function watchEvents(world: World, report: Report) {
   let before = world.directory.get();
   return world.directory.subscribe(() => {
@@ -41,9 +58,8 @@ export function watchEvents(world: World, report: Report) {
       for (const [key, lines] of Object.entries(now.logs)) {
         const previous = before.logs[key];
         if (lines === previous) continue;
-        const last = previous?.at(-1);
         const area = key === "app" ? "App" : key === "accounts" ? "Accounts" : key.startsWith("contributor/") ? "Contributor" : "Maintainer";
-        for (const line of lines.slice(last ? lines.lastIndexOf(last) + 1 : 0)) {
+        for (const line of lines.slice(retainedLines(previous, lines))) {
           const kind = line.tone === "Bad" ? "warning" : line.tone === "Good" ? "success" : "update";
           report(`${area} ${kind}`);
         }

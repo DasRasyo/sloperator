@@ -901,3 +901,31 @@ it('Reports headless events once and leaves human decisions pending without expo
     await runtime.dispose();
   }
 });
+
+it('Reports only new headless log entries across rotation, copies and repeated entries (spec/tui/index.md, "Run the loops without a screen")', async () => {
+  const storage = folderStorage(folder());
+  const saved = Array.from({ length: 400 }, (_, at) => ({ at, text: "earlier", tone: "Plain" }));
+  storage.setItem("log/app", JSON.stringify(saved));
+  const world = worldOver(storage);
+  const output: string[] = [];
+  const stop = watchEvents(world, (line) => { output.push(line); });
+  try {
+    await Effect.runPromise(Effect.provideService(Engine.note("app", "new", "Good"), Engine.World, world));
+    const rotated = world.directory.get().logs.app ?? [];
+    expect(rotated).toHaveLength(400);
+    expect(rotated[0]?.at).toBe(1);
+    expect(output.splice(0)).toEqual(["App success"]);
+
+    const line = { at: 401, text: "same", tone: "Bad" as const };
+    world.directory.edit((dir) => ({ ...dir, logs: { ...dir.logs, accounts: [line] } }));
+    expect(output.splice(0)).toEqual(["Accounts warning"]);
+    world.directory.edit((dir) => ({ ...dir, logs: { ...dir.logs, accounts: [line, line] } }));
+    expect.soft(output.splice(0)).toEqual(["Accounts warning"]);
+    world.directory.edit((dir) => ({ ...dir, logs: structuredClone(dir.logs) }));
+    expect.soft(output.splice(0)).toHaveLength(0);
+    world.directory.edit((dir) => ({ ...dir, logs: { ...dir.logs, app: [...structuredClone(rotated.slice(1)), line] } }));
+    expect(output).toEqual(["App warning"]);
+  } finally {
+    stop();
+  }
+});
